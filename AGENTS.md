@@ -5,7 +5,7 @@ The entry point is `src/main.rs`.
 
 ## Checks
 
-CI runs these on Linux and macOS. Run them before finishing a change:
+CI runs these on Linux. Run them before finishing a change:
 
 ```bash
 cargo fmt --check
