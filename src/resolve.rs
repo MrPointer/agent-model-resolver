@@ -1,0 +1,390 @@
+use std::collections::BTreeMap;
+
+use clap::ValueEnum;
+
+use crate::catalog::{Catalog, Model, Name};
+use crate::effort::{self, Effort};
+use crate::output::{Choice, Exclusions, Sizes, UnassignedFamily, Warning};
+use crate::policy::{Entry, Section, Size, Target};
+
+pub struct Resolver<'a> {
+    pub section: &'a Section,
+    pub catalog: &'a Catalog,
+    pub exclusions: &'a Exclusions,
+}
+
+/// A usable policy entry, before its effort is chosen.
+struct Candidate<'a> {
+    /// Where the entry is in the policy, for warnings.
+    place: String,
+    entry: &'a Entry,
+    model: &'a Model,
+}
+
+impl<'a> Resolver<'a> {
+    /// The ranked options for one size and effort.
+    pub fn resolve(&self, size: Size, effort: Effort) -> (Vec<Choice>, Vec<Warning>) {
+        let mut warnings = self.unmatched_exclusions();
+        let candidates = self.candidates(size, &mut warnings);
+        let options = self.choices(&candidates, effort, &mut warnings);
+        (options, warnings)
+    }
+
+    /// The ranked options for every size and effort.
+    pub fn list(&self) -> (Sizes, Vec<Warning>) {
+        let mut warnings = self.unmatched_exclusions();
+        let mut sizes = BTreeMap::new();
+        for size in Size::value_variants() {
+            let candidates = self.candidates(*size, &mut warnings);
+            let efforts = Effort::value_variants()
+                .iter()
+                .map(|effort| (*effort, self.choices(&candidates, *effort, &mut warnings)))
+                .collect();
+            sizes.insert(*size, efforts);
+        }
+        (sizes, warnings)
+    }
+
+    /// The families that the harness offers, but the policy neither uses nor ignores.
+    pub fn unassigned_families(&self) -> Vec<UnassignedFamily> {
+        let ignore = &self.section.ignore;
+        let used: Vec<&Name> = self
+            .entries()
+            .filter_map(|entry| match &entry.target {
+                Target::Family(family) => Some(family),
+                Target::Model(_) => self.find(&entry.target).map(family_or_id),
+            })
+            .collect();
+
+        let mut unassigned: Vec<&Name> = Vec::new();
+        for model in &self.catalog.models {
+            let family = family_or_id(model);
+            let ignored = ignore.providers.contains(&model.id.provider)
+                || ignore.models.contains(&model.id)
+                || ignore.families.contains(family);
+            if !ignored && !used.contains(&family) && !unassigned.contains(&family) {
+                unassigned.push(family);
+            }
+        }
+        unassigned
+            .into_iter()
+            .map(|family| {
+                let name = family.value(self.catalog.harness);
+                let message = format!(
+                    "`{name}` is not in your policy. Add it to a size or to the ignore list."
+                );
+                UnassignedFamily { name, message }
+            })
+            .collect()
+    }
+
+    /// The usable entries of a size, in policy order.
+    fn candidates(&self, size: Size, warnings: &mut Vec<Warning>) -> Vec<Candidate<'a>> {
+        let harness = self.catalog.harness;
+        let entries = self.section.sizes.get(&size).map_or(&[][..], Vec::as_slice);
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for (index, entry) in entries.iter().enumerate() {
+            let name = entry.target.name();
+            if self.exclusions.providers.contains(&name.provider) {
+                continue;
+            }
+            let place = format!(
+                "Size `{}`, entry {} (`{}`)",
+                size.name(),
+                index + 1,
+                name.value(harness)
+            );
+            let Some(model) = self.find(&entry.target) else {
+                warnings.push(Warning {
+                    code: "unusable_entry",
+                    message: format!("{place} is skipped. {}", self.unusable_reason(entry)),
+                });
+                continue;
+            };
+            if self.excluded_models().any(|excluded| excluded == model.id) {
+                continue;
+            }
+            if candidates.iter().any(|other| other.model.id == model.id) {
+                warnings.push(Warning {
+                    code: "repeated_model",
+                    message: format!("{place} is skipped. An earlier entry gives the same model."),
+                });
+                continue;
+            }
+            candidates.push(Candidate {
+                place,
+                entry,
+                model,
+            });
+        }
+        candidates
+    }
+
+    fn choices(
+        &self,
+        candidates: &[Candidate],
+        requested: Effort,
+        warnings: &mut Vec<Warning>,
+    ) -> Vec<Choice> {
+        let choice = |candidate: &Candidate| {
+            let Candidate {
+                place,
+                entry,
+                model,
+            } = candidate;
+            let effort::Choice {
+                level,
+                unknown_level,
+            } = effort::choose(requested, &entry.effort, &model.levels);
+            if let Some(unknown) = unknown_level {
+                let requested = requested.name();
+                let used = level.as_deref().map_or_else(
+                    || "the model's default effort".to_owned(),
+                    |level| format!("`{level}`"),
+                );
+                warnings.push(Warning {
+                    code: "unknown_effort_level",
+                    message: format!(
+                        "{place} maps effort `{requested}` to `{unknown}`, which cannot be used. \
+                         It uses {used} instead."
+                    ),
+                });
+            }
+            Choice {
+                dispatch: self.catalog.dispatch(model, level.as_deref()),
+                provider: model.id.provider.clone(),
+                requested_effort: requested,
+                effort: level,
+                status: model.status.clone(),
+            }
+        };
+        candidates.iter().map(choice).collect()
+    }
+
+    /// Exclusions that match no entry of any size, which are probably typos.
+    fn unmatched_exclusions(&self) -> Vec<Warning> {
+        let harness = self.catalog.harness;
+        let has_provider = |provider: &String| {
+            self.entries()
+                .any(|entry| entry.target.name().provider == *provider)
+        };
+        let has_model = |value: &String| {
+            Name::parse(harness, without_level(value)).is_some_and(|name| {
+                self.entries()
+                    .filter_map(|entry| self.find(&entry.target))
+                    .any(|model| model.id == name)
+            })
+        };
+        let warning = |flag: &str, value: &String| Warning {
+            code: "unmatched_exclusion",
+            message: format!("`{flag} {value}` matches nothing in the policy."),
+        };
+
+        let Exclusions { providers, models } = self.exclusions;
+        let providers = providers.iter().filter(|provider| !has_provider(provider));
+        let models = models.iter().filter(|model| !has_model(model));
+        providers
+            .map(|provider| warning("--exclude-provider", provider))
+            .chain(models.map(|model| warning("--exclude", model)))
+            .collect()
+    }
+
+    fn entries(&self) -> impl Iterator<Item = &'a Entry> {
+        self.section.sizes.values().flatten()
+    }
+
+    fn excluded_models(&self) -> impl Iterator<Item = Name> {
+        let values = self.exclusions.models.iter();
+        values.filter_map(|value| Name::parse(self.catalog.harness, without_level(value)))
+    }
+
+    fn find(&self, target: &Target) -> Option<&'a Model> {
+        let mut models = self.catalog.models.iter();
+        match target {
+            Target::Family(family) => models.find(|model| model.family.as_ref() == Some(family)),
+            Target::Model(_) if !self.catalog.harness.accepts_pinned_models() => None,
+            Target::Model(id) => models.find(|model| model.id == *id),
+        }
+    }
+
+    fn unusable_reason(&self, entry: &Entry) -> String {
+        let harness = self.catalog.harness;
+        match &entry.target {
+            Target::Model(_) if !harness.accepts_pinned_models() => format!(
+                "`{}` accepts only families, not exact models.",
+                harness.name()
+            ),
+            Target::Model(_) => format!("`{}` offers no such model.", harness.name()),
+            Target::Family(_) => format!("`{}` offers no such family.", harness.name()),
+        }
+    }
+}
+
+/// A model without a family stands for itself.
+fn family_or_id(model: &Model) -> &Name {
+    model.family.as_ref().unwrap_or(&model.id)
+}
+
+/// Removes the effort level from a value such as `openai/gpt-6.2-sol#high`.
+fn without_level(value: &str) -> &str {
+    value.split_once('#').map_or(value, |(model, _)| model)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::harness::Harness;
+    use crate::policy::Ignore;
+
+    const HARNESS: Harness = Harness::OpenCode;
+
+    fn name(value: &str) -> Name {
+        Name::parse(HARNESS, value).expect("a valid name")
+    }
+
+    fn model(id: &str, family: Option<&str>, levels: &[&str]) -> Model {
+        Model {
+            id: name(id),
+            family: family.map(name),
+            levels: levels.iter().map(ToString::to_string).collect(),
+            status: Some("active".to_owned()),
+        }
+    }
+
+    /// Two members of one family, a family that two providers offer, and a model without a family
+    /// or effort levels.
+    fn catalog() -> Catalog {
+        Catalog {
+            harness: HARNESS,
+            models: vec![
+                model("openai/sol-2", Some("openai/sol"), &["low", "high"]),
+                model("openai/sol-1", Some("openai/sol"), &["low", "high"]),
+                model("openai/nova-1", Some("openai/nova"), &["high"]),
+                model("other/nova-1", Some("other/nova"), &["high"]),
+                model("other/free", None, &[]),
+            ],
+        }
+    }
+
+    fn pinned(value: &str) -> Entry {
+        Entry {
+            target: Target::Model(name(value)),
+            effort: BTreeMap::new(),
+        }
+    }
+
+    fn family(value: &str) -> Entry {
+        Entry {
+            target: Target::Family(name(value)),
+            effort: BTreeMap::new(),
+        }
+    }
+
+    fn section(entries: Vec<Entry>) -> Section {
+        Section {
+            sizes: BTreeMap::from([(Size::L, entries)]),
+            ignore: Ignore::default(),
+        }
+    }
+
+    fn dispatches(section: &Section, providers: &[&str], models: &[&str]) -> Vec<String> {
+        let exclusions = Exclusions {
+            providers: providers.iter().map(ToString::to_string).collect(),
+            models: models.iter().map(ToString::to_string).collect(),
+        };
+        let catalog = catalog();
+        let resolver = Resolver {
+            section,
+            catalog: &catalog,
+            exclusions: &exclusions,
+        };
+        let (options, _) = resolver.resolve(Size::L, Effort::High);
+        options.into_iter().map(|option| option.dispatch).collect()
+    }
+
+    fn unassigned(section: &Section) -> Vec<String> {
+        let catalog = catalog();
+        let resolver = Resolver {
+            section,
+            catalog: &catalog,
+            exclusions: &Exclusions::default(),
+        };
+        let families = resolver.unassigned_families();
+        families.into_iter().map(|family| family.name).collect()
+    }
+
+    #[test]
+    fn a_dispatch_names_the_provider_the_model_and_the_level() {
+        let section = section(vec![pinned("other/nova-1"), pinned("openai/sol-1")]);
+        assert_eq!(
+            dispatches(&section, &[], &[]),
+            ["other/nova-1#high", "openai/sol-1#high"]
+        );
+    }
+
+    #[test]
+    fn a_model_without_levels_runs_at_its_default() {
+        let section = section(vec![pinned("other/free")]);
+        assert_eq!(dispatches(&section, &[], &[]), ["other/free"]);
+    }
+
+    #[test]
+    fn excluding_a_pinned_model_keeps_other_members_of_its_family() {
+        let section = section(vec![pinned("openai/sol-2"), pinned("openai/sol-1")]);
+        assert_eq!(
+            dispatches(&section, &[], &["openai/sol-2#low"]),
+            ["openai/sol-1#high"]
+        );
+    }
+
+    #[test]
+    fn excluding_the_model_of_a_family_skips_the_whole_entry() {
+        let section = section(vec![family("openai/nova"), family("other/nova")]);
+        assert_eq!(
+            dispatches(&section, &[], &["openai/nova-1"]),
+            ["other/nova-1#high"]
+        );
+    }
+
+    #[test]
+    fn excluding_a_provider_removes_its_families_and_pinned_models() {
+        let section = section(vec![
+            family("openai/nova"),
+            pinned("openai/sol-1"),
+            family("other/nova"),
+        ]);
+        assert_eq!(
+            dispatches(&section, &["openai"], &[]),
+            ["other/nova-1#high"]
+        );
+    }
+
+    #[test]
+    fn unassigned_families_are_separate_for_each_provider() {
+        let section = section(vec![family("openai/nova")]);
+        assert_eq!(
+            unassigned(&section),
+            ["openai/sol", "other/nova", "other/free"]
+        );
+    }
+
+    #[test]
+    fn a_pinned_model_counts_as_using_its_family() {
+        let section = section(vec![pinned("openai/sol-1"), pinned("other/free")]);
+        assert_eq!(unassigned(&section), ["openai/nova", "other/nova"]);
+    }
+
+    #[test]
+    fn the_ignore_list_removes_families_providers_and_models() {
+        let mut section = section(vec![]);
+        section.ignore.families = vec![name("openai/sol")];
+        section.ignore.models = vec![name("openai/nova-1")];
+        assert_eq!(unassigned(&section), ["other/nova", "other/free"]);
+
+        section.ignore = Ignore {
+            providers: vec!["other".to_owned()],
+            ..Ignore::default()
+        };
+        assert_eq!(unassigned(&section), ["openai/sol", "openai/nova"]);
+    }
+}
