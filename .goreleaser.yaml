@@ -1,0 +1,27 @@
+version: 2
+
+project_name: agent-model-resolver
+
+builds:
+  - builder: rust
+    flags:
+      - --release
+      - --locked
+    targets:
+      - aarch64-apple-darwin
+      # musl puts everything in one file, so the program runs on any Linux distribution.
+      - aarch64-unknown-linux-musl
+      - x86_64-unknown-linux-musl
+
+archives:
+  # Os and Arch match chezmoi's names, such as darwin-arm64 and linux-amd64.
+  - name_template: "{{ .ProjectName }}-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ .Version }}-dev{{ .ShortCommit }}"
