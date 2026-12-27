@@ -47,9 +47,10 @@ fn load(
         return Ok(first);
     }
     sleep(MISSING_MODEL_PAUSE);
-    match ask(Instant::now() + LIMIT)? {
-        Answer::Models(models) => Ok(catalog(models)),
-        Answer::Nothing(_) => Ok(first),
+    // The first list is usable, so no problem with the second call is an error.
+    match ask(Instant::now() + LIMIT) {
+        Ok(Answer::Models(models)) => Ok(catalog(models)),
+        Ok(Answer::Nothing(_)) | Err(_) => Ok(first),
     }
 }
 
@@ -290,6 +291,19 @@ mod tests {
             let result = load_from(vec![models("early"), second]);
             assert_eq!(result, (vec![expected.to_owned()], 2));
             assert_eq!(start.elapsed(), Duration::from_secs(1));
+        }
+    }
+
+    #[test]
+    fn an_error_in_the_second_call_keeps_the_first_list() {
+        let unreadable = || answer_from(Some(0), "not JSON", "");
+        let not_run = || Err(Error::OpenCodeNotRun(ErrorKind::NotFound.into()));
+        for second in [unreadable(), not_run()] {
+            assert!(second.is_err());
+            let mut answers = [Ok(models("early")), second].into_iter();
+            let ask = |_| answers.next().expect("no more calls");
+            let catalog = load(ask, |_| false).expect("the first list");
+            assert_eq!(catalog.models[0].id.name, "early");
         }
     }
 
