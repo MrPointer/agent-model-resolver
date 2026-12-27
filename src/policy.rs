@@ -115,7 +115,7 @@ fn locate(folder: &Path, env: impl Fn(&str) -> Option<OsString>) -> Result<PathB
 }
 
 /// The nearest folder that contains `.git`, which is a file in a worktree.
-fn repository_root(folder: &Path) -> Option<&Path> {
+pub fn repository_root(folder: &Path) -> Option<&Path> {
     folder
         .ancestors()
         .find(|folder| folder.join(".git").exists())

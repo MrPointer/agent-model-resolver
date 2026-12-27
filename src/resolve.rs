@@ -45,6 +45,16 @@ impl<'a> Resolver<'a> {
         (sizes, warnings)
     }
 
+    /// Whether every entry of these sizes matches a model, apart from those of excluded providers.
+    pub fn matches_every_entry(&self, sizes: &[Size]) -> bool {
+        let mut entries = sizes
+            .iter()
+            .filter_map(|size| self.section.sizes.get(size))
+            .flatten()
+            .filter(|entry| !self.is_provider_excluded(entry));
+        entries.all(|entry| self.find(&entry.target).is_some())
+    }
+
     /// The families that the harness offers, but the policy neither uses nor ignores.
     pub fn unassigned_families(&self) -> Vec<UnassignedFamily> {
         let ignore = &self.section.ignore;
@@ -52,7 +62,7 @@ impl<'a> Resolver<'a> {
             .entries()
             .filter_map(|entry| match &entry.target {
                 Target::Family(family) => Some(family),
-                Target::Model(_) => self.find(&entry.target).map(family_or_id),
+                Target::Model(id) => self.pinned(id).map(family_or_id),
             })
             .collect();
 
@@ -85,7 +95,7 @@ impl<'a> Resolver<'a> {
         let mut candidates: Vec<Candidate> = Vec::new();
         for (index, entry) in entries.iter().enumerate() {
             let name = entry.target.name();
-            if self.exclusions.providers.contains(&name.provider) {
+            if self.is_provider_excluded(entry) {
                 continue;
             }
             let place = format!(
@@ -111,6 +121,7 @@ impl<'a> Resolver<'a> {
                 });
                 continue;
             }
+            warnings.extend(self.ambiguous_family(entry, &place));
             candidates.push(Candidate {
                 place,
                 entry,
@@ -193,18 +204,73 @@ impl<'a> Resolver<'a> {
         self.section.sizes.values().flatten()
     }
 
+    fn is_provider_excluded(&self, entry: &Entry) -> bool {
+        let provider = &entry.target.name().provider;
+        self.exclusions.providers.contains(provider)
+    }
+
     fn excluded_models(&self) -> impl Iterator<Item = Name> {
         let values = self.exclusions.models.iter();
         values.filter_map(|value| Name::parse(self.catalog.harness, without_level(value)))
     }
 
     fn find(&self, target: &Target) -> Option<&'a Model> {
-        let mut models = self.catalog.models.iter();
         match target {
-            Target::Family(family) => models.find(|model| model.family.as_ref() == Some(family)),
-            Target::Model(_) if !self.catalog.harness.accepts_pinned_models() => None,
-            Target::Model(id) => models.find(|model| model.id == *id),
+            Target::Family(family) => self.newest_members(family).first().copied(),
+            Target::Model(id) => self.pinned(id).filter(|model| !is_deprecated(model)),
         }
+    }
+
+    /// The usable members of a family that share the newest release date, sorted by name.
+    fn newest_members(&self, family: &Name) -> Vec<&'a Model> {
+        let mut members: Vec<&Model> = self
+            .members(family)
+            .filter(|model| is_family_candidate(model))
+            .collect();
+        members.sort_by(|left, right| {
+            let newest_first = right.released.total_cmp(&left.released);
+            newest_first.then_with(|| left.id.name.cmp(&right.id.name))
+        });
+        if let Some(newest) = members.first().map(|model| model.released) {
+            members.retain(|model| model.released.total_cmp(&newest).is_eq());
+        }
+        members
+    }
+
+    fn members(&self, family: &Name) -> impl Iterator<Item = &'a Model> {
+        let models = self.catalog.models.iter();
+        models.filter(move |model| model.family.as_ref() == Some(family))
+    }
+
+    /// The exact model, whatever its status.
+    fn pinned(&self, id: &Name) -> Option<&'a Model> {
+        if !self.catalog.harness.accepts_pinned_models() {
+            return None;
+        }
+        self.catalog.models.iter().find(|model| model.id == *id)
+    }
+
+    /// A warning if a family has several newest members, so that the choice between them is by name.
+    fn ambiguous_family(&self, entry: &Entry, place: &str) -> Option<Warning> {
+        let Target::Family(family) = &entry.target else {
+            return None;
+        };
+        let members = self.newest_members(family);
+        if members.len() < 2 {
+            return None;
+        }
+        let names: Vec<_> = members
+            .iter()
+            .map(|model| format!("`{}`", model.id.value(self.catalog.harness)))
+            .collect();
+        Some(Warning {
+            code: "ambiguous_family",
+            message: format!(
+                "{place} has several newest models with the same release date: {}. The first one \
+                 is used.",
+                names.join(", ")
+            ),
+        })
     }
 
     fn unusable_reason(&self, entry: &Entry) -> String {
@@ -214,7 +280,12 @@ impl<'a> Resolver<'a> {
                 "`{}` accepts only families, not exact models.",
                 harness.name()
             ),
+            Target::Model(id) if self.pinned(id).is_some() => "The model is deprecated.".to_owned(),
             Target::Model(_) => format!("`{}` offers no such model.", harness.name()),
+            Target::Family(family) if self.members(family).next().is_some() => {
+                "The family has no active member, apart from `-fast` and `-latest` names."
+                    .to_owned()
+            }
             Target::Family(_) => format!("`{}` offers no such family.", harness.name()),
         }
     }
@@ -223,6 +294,21 @@ impl<'a> Resolver<'a> {
 /// A model without a family stands for itself.
 fn family_or_id(model: &Model) -> &Name {
     model.family.as_ref().unwrap_or(&model.id)
+}
+
+/// Whether a family entry can use the model. A harness that reports no status offers only usable
+/// models. A `-fast` name is a variant of another model, and a `-latest` name hides the version.
+fn is_family_candidate(model: &Model) -> bool {
+    let is_active = model
+        .status
+        .as_ref()
+        .is_none_or(|status| status == "active");
+    let name = &model.id.name;
+    is_active && !name.ends_with("-fast") && !name.ends_with("-latest")
+}
+
+fn is_deprecated(model: &Model) -> bool {
+    model.status.as_deref() == Some("deprecated")
 }
 
 /// Removes the effort level from a value such as `openai/gpt-6.2-sol#high`.
@@ -248,7 +334,33 @@ mod tests {
             family: family.map(name),
             levels: levels.iter().map(ToString::to_string).collect(),
             status: Some("active".to_owned()),
+            released: 0.0,
         }
+    }
+
+    /// A member of the family `openai/sol`.
+    fn sol(id: &str, released: f64, status: &str) -> Model {
+        Model {
+            status: Some(status.to_owned()),
+            released,
+            ..model(id, Some("openai/sol"), &["high"])
+        }
+    }
+
+    /// Resolves one entry with these models, and returns the dispatch values and the warnings.
+    fn resolve_one(entry: Entry, models: Vec<Model>) -> (Vec<String>, Vec<Warning>) {
+        let catalog = Catalog {
+            harness: HARNESS,
+            models,
+        };
+        let resolver = Resolver {
+            section: &section(vec![entry]),
+            catalog: &catalog,
+            exclusions: &Exclusions::default(),
+        };
+        let (options, warnings) = resolver.resolve(Size::L, Effort::High);
+        let options = options.into_iter().map(|option| option.dispatch);
+        (options.collect(), warnings)
     }
 
     /// Two members of one family, a family that two providers offer, and a model without a family
@@ -320,6 +432,102 @@ mod tests {
             dispatches(&section, &[], &[]),
             ["other/nova-1#high", "openai/sol-1#high"]
         );
+    }
+
+    #[test]
+    fn a_family_uses_its_newest_active_member() {
+        let models = vec![
+            sol("openai/sol-1", 1.0, "active"),
+            sol("openai/sol-3", 3.0, "active"),
+            sol("openai/sol-2", 2.0, "active"),
+            sol("openai/sol-4", 4.0, "beta"),
+            sol("openai/sol-5", 5.0, "deprecated"),
+        ];
+        let (options, warnings) = resolve_one(family("openai/sol"), models);
+        assert_eq!(options, ["openai/sol-3#high"]);
+        assert_eq!(warnings, []);
+    }
+
+    #[test]
+    fn a_family_ignores_fast_and_latest_names() {
+        let models = vec![
+            sol("openai/sol-fast", 2.0, "active"),
+            sol("openai/sol-latest", 2.0, "active"),
+            sol("openai/sol-1", 1.0, "active"),
+        ];
+        let (options, warnings) = resolve_one(family("openai/sol"), models);
+        assert_eq!(options, ["openai/sol-1#high"]);
+        assert_eq!(warnings, []);
+    }
+
+    #[test]
+    fn newest_members_with_the_same_date_give_a_warning_that_names_them_all() {
+        let models = vec![
+            sol("openai/sol-c", 2.0, "active"),
+            sol("openai/sol-a", 1.0, "active"),
+            sol("openai/sol-b", 2.0, "active"),
+        ];
+        let (options, warnings) = resolve_one(family("openai/sol"), models);
+        assert_eq!(options, ["openai/sol-b#high"]);
+        let [warning] = &warnings[..] else {
+            panic!("expected one warning: {warnings:?}");
+        };
+        assert_eq!(warning.code, "ambiguous_family");
+        for (name, expected) in [("sol-a", false), ("sol-b", true), ("sol-c", true)] {
+            assert_eq!(warning.message.contains(name), expected, "{warning:?}");
+        }
+    }
+
+    #[test]
+    fn a_family_without_an_active_member_is_unusable() {
+        let models = vec![sol("openai/sol-1", 1.0, "beta")];
+        let (options, warnings) = resolve_one(family("openai/sol"), models);
+        assert_eq!(options, [""; 0]);
+        assert_eq!(warnings[0].code, "unusable_entry");
+        assert!(warnings[0].message.contains("active"), "{warnings:?}");
+    }
+
+    #[test]
+    fn a_pinned_model_can_have_any_status_except_deprecated() {
+        for (id, status) in [("openai/sol-1", "beta"), ("openai/sol-latest", "active")] {
+            let (options, _) = resolve_one(pinned(id), vec![sol(id, 1.0, status)]);
+            assert_eq!(options, [format!("{id}#high")]);
+        }
+        let models = vec![sol("openai/sol-1", 1.0, "deprecated")];
+        let (options, warnings) = resolve_one(pinned("openai/sol-1"), models);
+        assert_eq!(options, [""; 0]);
+        assert_eq!(warnings[0].code, "unusable_entry");
+        assert!(warnings[0].message.contains("deprecated"), "{warnings:?}");
+    }
+
+    #[test]
+    fn only_the_entries_that_are_needed_must_match() {
+        let section = Section {
+            sizes: BTreeMap::from([
+                (Size::S, vec![family("openai/old")]),
+                (Size::M, vec![family("openai/nova"), pinned("openai/old-1")]),
+                (Size::L, vec![family("down/old"), family("openai/nova")]),
+            ]),
+            ignore: Ignore::default(),
+        };
+        let catalog = catalog();
+        let matches = |sizes: &[Size], providers: &[&str]| {
+            let resolver = Resolver {
+                section: &section,
+                catalog: &catalog,
+                exclusions: &Exclusions {
+                    providers: providers.iter().map(ToString::to_string).collect(),
+                    models: Vec::new(),
+                },
+            };
+            resolver.matches_every_entry(sizes)
+        };
+        assert!(!matches(&[Size::S], &[]));
+        assert!(!matches(&[Size::M], &[]));
+        assert!(!matches(&[Size::L], &[]));
+        assert!(matches(&[Size::L], &["down"]));
+        assert!(matches(&[Size::Xl], &[]));
+        assert!(!matches(Size::value_variants(), &["down"]));
     }
 
     #[test]

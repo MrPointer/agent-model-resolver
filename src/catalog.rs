@@ -1,4 +1,7 @@
-pub mod claude;
+mod claude;
+mod opencode;
+
+use std::path::Path;
 
 use crate::error::Error;
 use crate::harness::Harness;
@@ -36,13 +39,15 @@ impl Name {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Model {
     pub id: Name,
     pub family: Option<Name>,
     /// The effort levels the model offers. Empty if its effort cannot be set.
     pub levels: Vec<String>,
     pub status: Option<String>,
+    /// The release date as a number that grows with time. 0 if the harness reports none.
+    pub released: f64,
 }
 
 /// The models that a harness offers.
@@ -53,10 +58,16 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    pub fn load(harness: Harness) -> Result<Self, Error> {
+    /// Loads the models that the harness offers in a folder. `is_complete` tells whether a list has
+    /// every model that the caller needs, because a harness can still be loading some of them.
+    pub fn load(
+        harness: Harness,
+        folder: &Path,
+        is_complete: impl Fn(&Self) -> bool,
+    ) -> Result<Self, Error> {
         match harness {
             Harness::ClaudeCode => Ok(claude::catalog()),
-            Harness::OpenCode => Err(Error::HarnessUnsupported(harness.name())),
+            Harness::OpenCode => opencode::catalog(folder, is_complete),
         }
     }
 

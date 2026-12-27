@@ -183,6 +183,44 @@ fn list_prints_every_size_and_effort() {
     );
 }
 
+/// Starts a fake `opencode` program that prints the saved model list.
+#[test]
+fn list_uses_the_models_that_opencode_reports() {
+    let policy = r#"
+version = 1
+
+[opencode.sizes]
+s = [{ family = "openai/gpt-luna" }]
+m = [{ family = "openai/gpt-terra" }]
+l = [{ family = "openai/gpt-sol" }]
+xl = [{ model = "openai/gpt-6.3-astra" }]
+
+[opencode.ignore]
+providers = ["opencode"]
+"#;
+    let mut setup = Setup::with_policy(policy);
+    let fake = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/bin");
+    let path = std::env::var("PATH").unwrap();
+    setup.env = vec![
+        ("OPENCODE", "1".to_owned()),
+        ("PATH", format!("{fake}:{path}")),
+    ];
+
+    let (code, json) = setup.run(&["list"]);
+    assert_eq!(code, 0, "{json}");
+    assert_eq!(json["harness"], "opencode");
+    for (size, dispatch) in [
+        ("s", "openai/gpt-6-luna#high"),
+        ("m", "openai/gpt-6.1-terra#high"),
+        ("l", "openai/gpt-6.2-sol#high"),
+        ("xl", "openai/gpt-6.3-astra#high"),
+    ] {
+        assert_eq!(json["sizes"][size]["high"][0]["dispatch"], dispatch);
+    }
+    assert_eq!(json["unassigned_families"], json!([]));
+    assert_eq!(json["warnings"], json!([]));
+}
+
 #[test]
 fn list_fails_but_prints_everything_if_a_size_has_no_option() {
     let (code, json) = Setup::with_large(r#"{ family = "opus" }"#).run(&["list"]);

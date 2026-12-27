@@ -1,0 +1,646 @@
+{
+  "data": [
+    {
+      "id": "deepseek-v4.1-flash-free",
+      "providerID": "opencode",
+      "family": "deepseek-flash-free",
+      "status": "active",
+      "time": {
+        "released": 1797206400000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "providerID": "openai",
+      "family": "gpt-astra",
+      "status": "active",
+      "time": {
+        "released": 1796947200000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        },
+        {
+          "id": "persistent"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.3-astra-fast",
+      "providerID": "openai",
+      "family": "gpt-astra",
+      "status": "active",
+      "time": {
+        "released": 1796947200000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        },
+        {
+          "id": "persistent"
+        }
+      ]
+    },
+    {
+      "id": "muse-ember-1.1-free",
+      "providerID": "opencode",
+      "family": "muse-ember-free",
+      "status": "active",
+      "time": {
+        "released": 1796688000000
+      },
+      "variants": [
+        {
+          "id": "minimal"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "flint-v1.1-free",
+      "providerID": "opencode",
+      "family": "flint-free",
+      "status": "active",
+      "time": {
+        "released": 1796169600000
+      },
+      "variants": []
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "providerID": "openai",
+      "family": "gpt-astra",
+      "status": "active",
+      "time": {
+        "released": 1794873600000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.2-astra-fast",
+      "providerID": "openai",
+      "family": "gpt-astra",
+      "status": "active",
+      "time": {
+        "released": 1794873600000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "providerID": "openai",
+      "family": "gpt-sol",
+      "status": "active",
+      "time": {
+        "released": 1794873600000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.2-sol-fast",
+      "providerID": "openai",
+      "family": "gpt-sol",
+      "status": "active",
+      "time": {
+        "released": 1794873600000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "hy4-flash-free",
+      "providerID": "opencode",
+      "family": "hy-flash-free",
+      "status": "active",
+      "time": {
+        "released": 1794787200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "high"
+        }
+      ]
+    },
+    {
+      "id": "iceman-free",
+      "providerID": "opencode",
+      "status": "active",
+      "time": {
+        "released": 1793923200000
+      },
+      "variants": []
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "providerID": "openai",
+      "family": "gpt-terra",
+      "status": "active",
+      "time": {
+        "released": 1792972800000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.1-terra-fast",
+      "providerID": "openai",
+      "family": "gpt-terra",
+      "status": "active",
+      "time": {
+        "released": 1792972800000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "nemotron-3.5-super-vl-free",
+      "providerID": "opencode",
+      "family": "nemotron-super-free",
+      "status": "active",
+      "time": {
+        "released": 1792022400000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "minimal"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "providerID": "openai",
+      "family": "gpt-sol",
+      "status": "active",
+      "time": {
+        "released": 1790640000000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6.1-sol-fast",
+      "providerID": "openai",
+      "family": "gpt-sol",
+      "status": "active",
+      "time": {
+        "released": 1790640000000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "mimo-v2.6-flash-free",
+      "providerID": "opencode",
+      "family": "mimo-flash-free",
+      "status": "active",
+      "time": {
+        "released": 1790035200000
+      },
+      "variants": []
+    },
+    {
+      "id": "gpt-6-sol",
+      "providerID": "openai",
+      "family": "gpt-sol",
+      "status": "active",
+      "time": {
+        "released": 1790035200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6-sol-fast",
+      "providerID": "openai",
+      "family": "gpt-sol",
+      "status": "active",
+      "time": {
+        "released": 1790035200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6-luna",
+      "providerID": "openai",
+      "family": "gpt-luna",
+      "status": "active",
+      "time": {
+        "released": 1790035200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6-luna-fast",
+      "providerID": "openai",
+      "family": "gpt-luna",
+      "status": "active",
+      "time": {
+        "released": 1790035200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6-astra",
+      "providerID": "openai",
+      "family": "gpt-astra",
+      "status": "active",
+      "time": {
+        "released": 1788480000000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-6-astra-fast",
+      "providerID": "openai",
+      "family": "gpt-astra",
+      "status": "active",
+      "time": {
+        "released": 1788480000000
+      },
+      "variants": [
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "nemotron-3.5-lightning-free",
+      "providerID": "opencode",
+      "family": "nemotron-lightning-free",
+      "status": "active",
+      "time": {
+        "released": 1786406400000
+      },
+      "variants": []
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "providerID": "openai",
+      "family": "gpt-luna",
+      "status": "active",
+      "time": {
+        "released": 1783555200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "gpt-5.6-luna-fast",
+      "providerID": "openai",
+      "family": "gpt-luna",
+      "status": "active",
+      "time": {
+        "released": 1783555200000
+      },
+      "variants": [
+        {
+          "id": "none"
+        },
+        {
+          "id": "low"
+        },
+        {
+          "id": "medium"
+        },
+        {
+          "id": "high"
+        },
+        {
+          "id": "xhigh"
+        },
+        {
+          "id": "max"
+        }
+      ]
+    },
+    {
+      "id": "big-pickle",
+      "providerID": "opencode",
+      "family": "big-pickle",
+      "status": "active",
+      "time": {
+        "released": 1760659200000
+      },
+      "variants": []
+    }
+  ]
+}

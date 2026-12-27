@@ -21,6 +21,7 @@ pub fn catalog() -> Catalog {
                 .map(|effort| effort.name().to_owned())
                 .collect(),
             status: None,
+            released: 0.0,
         })
         .collect();
     Catalog { harness, models }
