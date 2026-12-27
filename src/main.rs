@@ -1,5 +1,6 @@
 mod catalog;
 mod cli;
+mod clock;
 mod effort;
 mod error;
 mod harness;
@@ -11,7 +12,9 @@ use std::env;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::slice;
 
+use clap::ValueEnum;
 use serde::Serialize;
 
 use catalog::Catalog;
@@ -19,7 +22,7 @@ use cli::{Command, Common, Invocation};
 use error::Error;
 use harness::Harness;
 use output::{Context, Exclusions, Failed, Failure, Listed, Resolved};
-use policy::Policy;
+use policy::{Policy, Size};
 use resolve::Resolver;
 
 const SUCCESS: u8 = 0;
@@ -65,7 +68,19 @@ fn run(command: Command) -> Result<(String, u8), Error> {
     let harness = Harness::detect(*harness, read_env)?;
     let folder = env::current_dir().map_err(Error::CurrentFolder)?;
     let Policy { path, section } = Policy::load(harness, &folder, read_env)?;
-    let catalog = Catalog::load(harness)?;
+    let sizes = match &command {
+        Command::List { .. } => Size::value_variants(),
+        Command::Resolve { size, .. } => slice::from_ref(size),
+    };
+    let folder = policy::repository_root(&folder).unwrap_or(&folder);
+    let catalog = Catalog::load(harness, folder, |catalog| {
+        let resolver = Resolver {
+            section: &section,
+            catalog,
+            exclusions: &exclusions,
+        };
+        resolver.matches_every_entry(sizes)
+    })?;
 
     let resolver = Resolver {
         section: &section,

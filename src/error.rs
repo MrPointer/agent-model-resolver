@@ -13,8 +13,6 @@ pub enum Error {
         "Several harnesses were detected. Pass `--harness claude-code` or `--harness opencode`."
     )]
     HarnessAmbiguous,
-    #[error("The harness `{0}` is not supported yet.")]
-    HarnessUnsupported(&'static str),
     #[error("The current folder cannot be read: {0}")]
     CurrentFolder(std::io::Error),
     #[error("The user policy cannot be located, because `HOME` is not set.")]
@@ -44,6 +42,12 @@ pub enum Error {
         path: PathBuf,
         harness: &'static str,
     },
+    #[error("The program `opencode` cannot be run: {0}")]
+    OpenCodeNotRun(std::io::Error),
+    #[error("OpenCode gave no model list within {seconds} seconds. {message}")]
+    OpenCodeFailed { seconds: u64, message: String },
+    #[error("The model list from OpenCode cannot be read: {0}")]
+    OpenCodeAnswer(serde_json::Error),
 }
 
 impl Error {
@@ -53,7 +57,6 @@ impl Error {
             Self::Usage(_) => "usage",
             Self::HarnessNotDetected => "harness_not_detected",
             Self::HarnessAmbiguous => "harness_ambiguous",
-            Self::HarnessUnsupported(_) => "harness_unsupported",
             Self::CurrentFolder(_) => "current_folder_unreadable",
             Self::HomeNotSet => "home_not_set",
             Self::PolicyNotFound(_) => "policy_not_found",
@@ -62,6 +65,9 @@ impl Error {
             Self::PolicyInvalid { .. } => "policy_invalid",
             Self::PolicyVersion { .. } => "policy_version_unsupported",
             Self::PolicyHarnessMissing { .. } => "policy_harness_missing",
+            Self::OpenCodeNotRun(_) => "opencode_not_run",
+            Self::OpenCodeFailed { .. } => "opencode_failed",
+            Self::OpenCodeAnswer(_) => "opencode_answer_invalid",
         }
     }
 }
