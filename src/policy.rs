@@ -280,3 +280,46 @@ fn parse_name(harness: Harness, value: &str) -> Result<Name, String> {
         None => format!("`{value}` must include its provider, as in `provider/name`"),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const README: &str = include_str!("../README.md");
+    const POLICY_GUIDE: &str = include_str!("../docs/policy.md");
+
+    /// Reads the first TOML block of a document, which is its example policy.
+    fn read_example(document: &str) -> Vec<(Harness, Section)> {
+        let (_, rest) = document
+            .split_once("```toml\n")
+            .expect("the document has a TOML block");
+        let (policy, _) = rest.split_once("```").expect("the TOML block ends");
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("policy.toml");
+        fs::write(&path, policy).unwrap();
+        read(&path).unwrap()
+    }
+
+    fn assert_covers_every_size(sections: &[(Harness, Section)]) {
+        for (harness, section) in sections {
+            for size in Size::value_variants() {
+                let entries = section.sizes.get(size).map_or(0, Vec::len);
+                assert!(entries > 0, "{harness:?} has no entry for {size:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_readme_example_covers_every_size() {
+        let sections = read_example(README);
+        assert!(!sections.is_empty());
+        assert_covers_every_size(&sections);
+    }
+
+    #[test]
+    fn the_policy_guide_example_covers_every_size_of_every_harness() {
+        let sections = read_example(POLICY_GUIDE);
+        assert_eq!(sections.len(), Harness::value_variants().len());
+        assert_covers_every_size(&sections);
+    }
+}

@@ -3,7 +3,7 @@ name = "agent-model-resolver"
 version = "0.1.0"
 edition = "2024"
 authors = ["Timor Gruber"]
-description = "Small utility for resolving the correct model configuration for a subagent"
+description = "Picks the best model and effort level for each subagent, according to a policy you write"
 license = "MIT"
 repository = "https://github.com/MrPointer/agent-model-resolver"
 
