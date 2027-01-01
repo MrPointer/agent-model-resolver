@@ -15,7 +15,17 @@ level to use.
 
 ## Install
 
-Install [rustup](https://rustup.rs), then run this in a clone of the repository:
+Download the archive for your system from the
+[latest release](https://github.com/MrPointer/agent-model-resolver/releases/latest), and put the `agent-model-resolver`
+program from it in a folder on your `PATH`, such as `~/.local/bin`.
+
+| System                | Archive name ends in   |
+|-----------------------|------------------------|
+| macOS (Apple Silicon) | `darwin-arm64.tar.gz`  |
+| Linux (ARM)           | `linux-arm64.tar.gz`   |
+| Linux (x86-64)        | `linux-amd64.tar.gz`   |
+
+To build from source instead, install [rustup](https://rustup.rs), then run this in a clone of the repository:
 
 ```bash
 cargo install --locked --path .
