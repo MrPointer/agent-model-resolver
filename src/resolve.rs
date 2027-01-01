@@ -318,6 +318,8 @@ fn without_level(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::harness::Harness;
     use crate::policy::Ignore;
@@ -399,7 +401,12 @@ mod tests {
         }
     }
 
-    fn dispatches(section: &Section, providers: &[&str], models: &[&str]) -> Vec<String> {
+    /// Resolves size `l` at effort `high`, without these providers and models.
+    fn resolve(
+        section: &Section,
+        providers: &[&str],
+        models: &[&str],
+    ) -> (Vec<Choice>, Vec<Warning>) {
         let exclusions = Exclusions {
             providers: providers.iter().map(ToString::to_string).collect(),
             models: models.iter().map(ToString::to_string).collect(),
@@ -410,8 +417,16 @@ mod tests {
             catalog: &catalog,
             exclusions: &exclusions,
         };
-        let (options, _) = resolver.resolve(Size::L, Effort::High);
+        resolver.resolve(Size::L, Effort::High)
+    }
+
+    fn dispatches(section: &Section, providers: &[&str], models: &[&str]) -> Vec<String> {
+        let (options, _) = resolve(section, providers, models);
         options.into_iter().map(|option| option.dispatch).collect()
+    }
+
+    fn codes(warnings: &[Warning]) -> Vec<&str> {
+        warnings.iter().map(|warning| warning.code).collect()
     }
 
     fn unassigned(section: &Section) -> Vec<String> {
@@ -594,5 +609,105 @@ mod tests {
             ..Ignore::default()
         };
         assert_eq!(unassigned(&section), ["openai/sol", "openai/nova"]);
+    }
+
+    #[test]
+    fn a_list_gives_each_warning_once() {
+        let section = section(vec![family("openai/gone")]);
+        let resolver = Resolver {
+            section: &section,
+            catalog: &catalog(),
+            exclusions: &Exclusions::default(),
+        };
+        let (_, warnings) = resolver.list();
+        assert_eq!(codes(&warnings), ["unusable_entry"]);
+    }
+
+    #[test]
+    fn the_ignore_list_does_not_block_a_family() {
+        let mut section = section(vec![family("openai/nova")]);
+        section.ignore.families = vec![name("openai/nova")];
+        assert_eq!(dispatches(&section, &[], &[]), ["openai/nova-1#high"]);
+    }
+
+    #[test]
+    fn an_exclusion_that_matches_nothing_in_the_policy_gives_a_warning() {
+        let mut section = section(vec![family("openai/nova")]);
+        let small = vec![family("other/nova")];
+        section.sizes.insert(Size::S, small);
+
+        let (options, warnings) = resolve(&section, &["down"], &["openai/nvoa-1"]);
+        assert_eq!(options[0].dispatch, "openai/nova-1#high");
+        assert_eq!(codes(&warnings), ["unmatched_exclusion"; 2]);
+        assert!(warnings[0].message.contains("down"), "{warnings:?}");
+        assert!(
+            warnings[1].message.contains("openai/nvoa-1"),
+            "{warnings:?}"
+        );
+
+        // `other/nova-1` is not in size `l`, but it is in the policy.
+        for model in ["openai/nova-1", "openai/nova-1#low", "other/nova-1"] {
+            let (_, warnings) = resolve(&section, &[], &[model]);
+            assert_eq!(warnings, [], "{model}");
+        }
+    }
+
+    #[test]
+    fn an_unusable_entry_gives_a_warning_and_the_next_one_is_used() {
+        let harness = Harness::ClaudeCode;
+        let name = |value| Name::parse(harness, value).expect("a valid name");
+        let targets = [
+            Target::Family(name("opsu")),
+            Target::Model(name("claude-opus-5-6")),
+            Target::Model(name("opus")),
+            Target::Family(name("sonnet")),
+        ];
+        let entries = targets.map(|target| Entry {
+            target,
+            effort: BTreeMap::new(),
+        });
+        let resolver = Resolver {
+            section: &section(entries.into()),
+            catalog: &Catalog::load(harness, Path::new("unused"), |_| true).unwrap(),
+            exclusions: &Exclusions::default(),
+        };
+        let (options, warnings) = resolver.resolve(Size::L, Effort::High);
+        let [option] = &options[..] else {
+            panic!("expected one option: {options:?}");
+        };
+        assert_eq!(option.dispatch, "sonnet");
+        assert_eq!(codes(&warnings), ["unusable_entry"; 3]);
+        for part in ["opsu", "`l`"] {
+            assert!(warnings[0].message.contains(part), "{warnings:?}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_model_is_used_once_and_gives_a_warning() {
+        let repeated = Entry {
+            effort: BTreeMap::from([(Effort::High, "low".to_owned())]),
+            ..pinned("openai/sol-1")
+        };
+        let section = section(vec![
+            pinned("openai/sol-1"),
+            family("openai/nova"),
+            repeated,
+        ]);
+        let (options, warnings) = resolve(&section, &[], &[]);
+        let options: Vec<_> = options.into_iter().map(|option| option.dispatch).collect();
+        assert_eq!(options, ["openai/sol-1#high", "openai/nova-1#high"]);
+        assert_eq!(codes(&warnings), ["repeated_model"]);
+    }
+
+    #[test]
+    fn an_effort_map_with_an_unknown_level_gives_a_warning() {
+        let entry = Entry {
+            effort: BTreeMap::from([(Effort::High, "ultra".to_owned())]),
+            ..family("openai/nova")
+        };
+        let (options, warnings) = resolve(&section(vec![entry]), &[], &[]);
+        assert_eq!(options[0].effort.as_deref(), Some("high"));
+        assert_eq!(codes(&warnings), ["unknown_effort_level"]);
+        assert!(warnings[0].message.contains("ultra"), "{warnings:?}");
     }
 }
