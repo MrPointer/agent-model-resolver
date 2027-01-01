@@ -64,3 +64,38 @@ impl Harness {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn detect(flag: Option<Harness>, markers: &[&str]) -> Result<Harness, Error> {
+        Harness::detect(flag, |name| markers.contains(&name).then(|| "1".into()))
+    }
+
+    #[test]
+    fn the_only_marker_decides_the_harness() {
+        assert_eq!(detect(None, &["CLAUDECODE"]).unwrap(), Harness::ClaudeCode);
+        assert_eq!(detect(None, &["OPENCODE"]).unwrap(), Harness::OpenCode);
+    }
+
+    #[test]
+    fn no_marker_or_several_markers_are_errors_that_name_the_flag() {
+        for (markers, code) in [
+            (&[][..], "harness_not_detected"),
+            (&["CLAUDECODE", "OPENCODE"], "harness_ambiguous"),
+        ] {
+            let error = detect(None, markers).unwrap_err();
+            assert_eq!(error.code(), code);
+            assert!(error.to_string().contains("--harness"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_flag_wins_over_the_markers() {
+        for markers in [&[][..], &["OPENCODE"], &["CLAUDECODE", "OPENCODE"]] {
+            let harness = detect(Some(Harness::ClaudeCode), markers).unwrap();
+            assert_eq!(harness, Harness::ClaudeCode);
+        }
+    }
+}
